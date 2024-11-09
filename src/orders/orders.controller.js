@@ -5,6 +5,7 @@ const orders = require(path.resolve("src/data/orders-data"));
 
 // Use this function to assign ID's when necessary
 const nextId = require("../utils/nextId");
+const errorHandler = require("../errors/errorHandler");
 
 // TODO: Implement the /orders handlers needed to make the tests pass
 
@@ -112,15 +113,20 @@ function validateOrderPost(propertyName) {
 // This route will save the order and respond with the newly created order info
 function createOrder(req, res) {
     const { data: { deliverTo, mobileNumber, status, dishes } = {} } = req.body;
-    const newOrder = {
-        id: nextId(),
-        deliverTo,
-        mobileNumber,
-        status,
-        dishes
-    };
-    orders.push(newOrder);
-    res.status(201).json({ data: newOrder });
+    if (!status || status === "Undefined" || status === "null" || status === "") {
+        return errorHandler(res, "Status is required");
+        // return res.status(400).json({ error: "Status is required" });
+    } else {
+        statusPropertyIsValid(req, res);
+        const newOrder = {
+            id: nextId(),
+            deliverTo,
+            mobileNumber,
+            status,
+            dishes
+        };
+        orders.push(newOrder);
+        res.status(201).json({ data: newOrder });
 }
 
 /*
@@ -137,7 +143,7 @@ function updateOrder(req, res, next) {
         return res.status(400).json({ error: `Order id does not match route id. Order: ${id}, Route: ${orderId}` });
     }
 
-    // Update the Dish
+    // Update the Order
     foundOrder.deliverTo = deliverTo;
     foundOrder.mobileNumber = mobileNumber;
     foundOrder.status = status;
