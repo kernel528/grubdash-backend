@@ -57,6 +57,16 @@ function validateOrderPost(propertyName, validateStatus = false) {
 
         // Check status property, when present, contains a valid property
         if (validateStatus && propertyName === "status") {
+            const status = data[propertyName];
+
+            // Check if status is undefined or null
+            if (status === undefined || status === null) {
+                return next({
+                    status: 400,
+                    message: `Order must include a status`
+                });
+            }
+
             const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
             if (!validStatus.includes(data[propertyName])) {
                 return next({
