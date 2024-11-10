@@ -43,11 +43,21 @@ function orderExists(req, res, next) {
   POST
 */
 // Make sure POST body has required fields.
-function validateOrderPost(propertyName, validateStatus = false) {
+// function validateOrder(propertyName) {
+//     return function (req, res, next) {
+//         const { data = {} } = req.body;
+//         if (data[propertyName]) {
+//             return next();
+//         }
+//         next({ status: 400, message: `Order must include aaa ${propertyName}` });
+//     };
+// }
+
+function validateOrder(propertyName, validateStatus = false) {
     return function (req, res, next) {
         const { data = {} } = req.body;
 
-        // Check if the property is present
+        // Check if the property is present (except for id in update)
         if (!data[propertyName] && propertyName !== "id") {
             return next({
                 status: 400,
@@ -55,34 +65,31 @@ function validateOrderPost(propertyName, validateStatus = false) {
             });
         }
 
-        // Check status property, when present, contains a valid property
+        // Handle status validation separately
         if (validateStatus && propertyName === "status") {
             const status = data[propertyName];
 
-            // Check if status is undefined or null
-            if (status === undefined || status === null) {
+            if (status === undefined || status === null || status === "") {
                 return next({
                     status: 400,
                     message: `Order must include a status`
                 });
             }
 
+            // Validate the status value
             const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
-            if (!validStatus.includes(data[propertyName])) {
+            if (!validStatus.includes(status)) {
                 return next({
                     status: 400,
-                    // message: `Order must have a status of ${validStatus}`
-                    message: `Order status must be one of ${validStatus.join(", ")}. Received: ${data[propertyName]}`
+                    message: `Order status must be one of ${validStatus.join(", ")}. Received: ${status}`
                 });
             }
         }
 
-        return next(); // All validations passed
-
+        return next(); // If all validations pass
     };
 }
 
-//
 // Middleware to validate the dishes array
 function validateDishes(req, res, next) {
     const { data: { dishes } = {} } = req.body;
@@ -124,19 +131,8 @@ function validateDishes(req, res, next) {
 function createOrder(req, res) {
     const { data: { deliverTo, mobileNumber, status, dishes } = {} } = req.body;
 
-    // Ensure status is provided and valid (already handled by validateOrderPost)
-    if (!status) {
-        return res.status(400).json({
-            error: "Order must include a valid status."
-        });
-    }
-
-    const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
-    if (!validStatus.includes(status)) {
-        return res.status(400).json({
-            error: `Order must include a valid status. Valid statuses are: ${validStatus.join(", ")}.`
-        });
-    }
+    // Debugging: Print the incoming data
+    // console.log("Incoming Order Data:", req.body);
 
     // Create the order
     const newOrder = {
@@ -146,7 +142,7 @@ function createOrder(req, res) {
         status,
         dishes
     };
-    dishes.push(newOrder);
+    orders.push(newOrder);
     res.status(201).json({ data: newOrder });
 }
 
@@ -158,13 +154,19 @@ function updateOrder(req, res, next) {
     const { data: { id, deliverTo, mobileNumber, status, dishes } = {} } = req.body;
 
     // Ensure id in the request body matches the orderId from the route
-    if (id && id !== req.params.orderId) {
+    if (!id) {
+        return res.status(400).json({
+            error: `Order must include a id.`
+        });
+    }
+
+    // Ensure id in the request body matches the orderId from the route
+    if (id !== req.params.orderId) {
         return res.status(400).json({
             error: `Order id does not match route id. Order: ${id}, Route: ${req.params.orderId}`
         });
     }
 
-    // Order id validation is handled by validateOrderPost middleware
     // Check if status is valid
     const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
     if (status && !validStatus.includes(status)) {
@@ -183,7 +185,7 @@ function updateOrder(req, res, next) {
     // Validations pass, Update the Order
     foundOrder.deliverTo = deliverTo;
     foundOrder.mobileNumber = mobileNumber;
-    foundOrder.status = status || foundOrder.status;
+    foundOrder.status = status;
     foundOrder.dishes = dishes;
 
     res.json({ data: foundOrder });
@@ -221,20 +223,20 @@ module.exports = {
     listOrders,
     readOrder: [orderExists, readOrder],
     createOrder: [
-        validateOrderPost("deliverTo"),
-        validateOrderPost("mobileNumber"),
-        validateOrderPost("status", true),
-        validateOrderPost("dishes"),
+        validateOrder("deliverTo"),
+        validateOrder("mobileNumber"),
+        validateOrder("status"),
+        validateOrder("dishes"),
         validateDishes,
         createOrder,
     ],
     updateOrder: [
         orderExists,
-        validateOrderPost("id"),
-        validateOrderPost("deliverTo"),
-        validateOrderPost("mobileNumber"),
-        validateOrderPost("status", true),
-        validateOrderPost("dishes"),
+        validateOrder("id"),
+        validateOrder("deliverTo"),
+        validateOrder("mobileNumber"),
+        validateOrder("status"),
+        validateOrder("dishes"),
         validateDishes,
         updateOrder
     ],
