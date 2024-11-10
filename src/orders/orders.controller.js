@@ -65,13 +65,24 @@ function validateOrder(propertyName) {
         const { data = {} } = req.body;
 
         // Check if the property is present
-        if (!data[propertyName]) {
+        if (!data[propertyName] && propertyName !== "id") {
             return next({
                 status: 400,
                 message: `Order must include a ${propertyName}.`
             });
         }
-        next(); // All validations passed
+        // Check status property, when present, contains a valid property
+        if (propertyName === "status") {
+            const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
+            if (!validStatus.includes(data[propertyName])) {
+                return next({
+                    status: 400,
+                    // message: `Order must have a status of ${validStatus}`
+                    message: `Order status must be one of ${validStatus.join(", ")}. Received: ${data[propertyName]}`
+                });
+            }
+        }
+        return next(); // All validations passed
     };
 }
 
@@ -121,10 +132,12 @@ function createOrder(req, res) {
 
     // Check that status is present and valid before creating the order
     const validStatuses = ["pending", "preparing", "out-for-delivery", "delivered"];
-    if (!status || !validStatuses.includes(status)) {
-        return res.status(400).json({
-            error: `Order must include a status. Valid statuses are: ${validStatuses.join(", ")}.`
-        });
+    // if (!status || !validStatuses.includes(status)) {
+    if (status) {
+        // return res.status(400).json({
+        //     error: `Order must include a status. Valid statuses are: ${validStatuses.join(", ")}.`
+        // });
+        res.sendStatus(400);
     }
 
     // Create the order
