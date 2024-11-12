@@ -2,9 +2,8 @@ const path = require("path");
 const orders = require(path.resolve("src/data/orders-data")); // Use the existing order data
 const nextId = require("../utils/nextId"); // Use this function to assign ID's when necessary
 
-/* 
-  Middleware Functions
-*/
+
+/* Middleware Functions */
 
 // Middleware to check if `orderId` exists
 function orderExists(req, res, next) {
@@ -12,7 +11,6 @@ function orderExists(req, res, next) {
     const foundOrder = orders.find((order) => order.id === orderId);
 
     // Check if there is no matching order, then respond with 404 and error message:
-    // Review Status:  COMPLETE
     if (!foundOrder) {
         return res.status(404).json({
             error: `Order does not exist ${orderId}.`
@@ -25,43 +23,54 @@ function orderExists(req, res, next) {
 }
 
 // Middleware to validate a property in the body
-function validateOrder(propertyName) {
-    return function (req, res, next) {
-        const { data: orderData = {} } = req.body;
-        const orderStatus = orderData.status;
+function validateOrder(req, res, next) {
+    const { data } = req.body || {}; // Destructuring data from request body
 
-        if (orderData[propertyName]) {
-            if (orderStatus && (!orderStatus || orderStatus === "")) {
-                return next({ status: 400, message: `Order must have a status of pending, preparing, out-for-delivery, delivered` });
-            }
-            return next();
-        }
+    // If no data in the body, return error through next()
+    if (!data) {
+        return next({
+            status: 400,
+            message: "Request body is missing or malformed",
+        });
+    }
 
-        next({ status: 400, message: `Order must include a ${propertyName}` }); // --> This is where the status validation was failing.
-    };
+    const { propertyName } = req.params; // Accessing the property name from route params
+
+    // If the property exists, continue to next middleware
+    if (data[propertyName]) {
+        return next();
+    }
+
+    // If property is missing, pass error to next() with a detailed message
+    next({
+        status: 400,
+        message: `Order must include a ${propertyName}`,
+    });
 }
 
-// Middleware to validate the status property
+// Middleware to validate the status property for order
 function validateStatus(req, res, next) {
-    const { data = {} } = req.body;
+    // const { data = {} } = req.body;
+    const { data } = req.body || {};
     const validStatuses = ["pending", "preparing", "out-for-delivery", "delivered"];
 
-    if (!data.status) {
-        next({
+    if (!data || !data.status) {
+        return next({
             status: 400,
-            message: "Order must include aaa status"  // --> This is where the status validation was failing.
+            message: "Order must include a status."
         });
     }
 
     if (!validStatuses.includes(data.status)) {
         return next({
             status: 400,
-            message: `Order status must be one of ${validStatuses.join(", ")}. Received: ${data.status}`
+            message: `Order must have a status of one of ${validStatuses.join(", ")}. Received: ${data.status}`
         });
     }
 
     next();
 }
+
 
 // Middleware to validate the dishes array
 function validateDishes(req, res, next) {
@@ -100,9 +109,8 @@ function validateDishes(req, res, next) {
     next(); // All validations passed
 }
 
-/*
-  GET
-*/
+/*  GET  */
+
 // List handler for /order (GET)
 const listOrders = (req, res) => {
     res.json({ data: orders });
@@ -114,12 +122,10 @@ function readOrder(req, res) {
     res.status(200).json({data: foundOrder});
 }
 
-/*
-   POST
-*/
+/*   POST   */
+
 // Create a new order, with status property validation
 function createOrder(req, res) {
-    // const { data: { deliverTo, mobileNumber, status, dishes } = {} } = req.body;
     const { data: { deliverTo, mobileNumber, dishes } = {} } = req.body;
 
     const newOrder = {
@@ -133,9 +139,8 @@ function createOrder(req, res) {
     res.status(201).json({ data: newOrder });
 }
 
-/*
-  PUT
-*/
+/*   PUT   */
+
 function updateOrder(req, res) {
     const foundOrder = res.locals.orders;
     const { data: { id, deliverTo, mobileNumber, status, dishes } = {} } = req.body;
@@ -148,20 +153,20 @@ function updateOrder(req, res) {
         });
     }
 
-    // Check if status is valid
-    const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
-    if (status && !validStatus.includes(status)) {
-        return res.status(400).json({
-            error: `Order must have a status of one of ${validStatus}.`
-        });
-    }
+    // // Check if status is valid
+    // const validStatus = ["pending", "preparing", "out-for-delivery", "delivered"];
+    // if (status && !validStatus.includes(status)) {
+    //     return res.status(400).json({
+    //         error: `Order must have a status of one of ${validStatus}.`
+    //     });
+    // }
 
-    // Check if the order status is "delivered", if so reject updates...
-    if (foundOrder.status === "delivered") {
+    if (status && foundOrder.status === "delivered") {
         return res.status(400).json({
             error: `A delivered order cannot be changed.`
         });
     }
+
 
     // Validations pass, Update the Order
     foundOrder.deliverTo = deliverTo;
@@ -172,9 +177,8 @@ function updateOrder(req, res) {
     res.json({ data: foundOrder });
 }
 
-/*
-  Delete
-*/
+/*   Delete   */
+
 function deleteOrder(req, res) {
     const { orderId } = req.params;
     const foundOrder = orders.find((order) => order.id === orderId);
